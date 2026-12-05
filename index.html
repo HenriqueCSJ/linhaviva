@@ -116,11 +116,18 @@ select:hover,input[type=number]:hover,input[type=text]:hover{border-color:var(--
 
 /* Mostradores */
 .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--chassis-2)}
+.training-metrics{grid-template-columns:repeat(5,minmax(0,1fr))}
 .metric{min-width:0;padding:14px 20px 13px}
 .metric+.metric{border-left:1px solid var(--chassis-2)}
 .metric dt{font-size:12.5px;color:var(--chassis-ink);font-weight:600}
 .metric dd{margin:2px 0 0;font:650 30px/1.15 var(--ui);font-stretch:112%;letter-spacing:-.01em;font-variant-numeric:tabular-nums lining-nums}
 .metric dd small{margin-left:4px;font:600 12px/1.2 var(--ui);font-stretch:100%;letter-spacing:0;color:var(--chassis-ink)}
+@media(max-width:480px){
+  .training-metrics{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .training-metrics .metric{grid-column:span 2}
+  .training-metrics .metric:nth-child(n+4){grid-column:span 3;border-top:1px solid var(--chassis-2)}
+  .training-metrics .metric:nth-child(4){border-left:0}
+}
 dl.metrics{margin:0}
 
 /* Exercício */
@@ -394,9 +401,10 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     <div class="training-grid">
       <div class="stack">
         <section class="card machine" aria-labelledby="exercise-title">
-          <dl class="metrics">
+          <dl class="metrics training-metrics">
             <div class="metric"><dt title="Cada cinco caracteres digitados contam como uma palavra na medida de velocidade.">Velocidade</dt><dd><span id="wpm">—</span><small>PPM</small></dd></div>
             <div class="metric"><dt>Precisão</dt><dd><span id="accuracy">—</span><small>%</small></dd></div>
+            <div class="metric"><dt title="PPM × (precisão ÷ 100)², arredondado para o inteiro mais próximo.">Pontuação</dt><dd id="score">—</dd></div>
             <div class="metric"><dt>Erros</dt><dd id="errors">0</dd></div>
             <div class="metric"><dt>Tempo</dt><dd id="timer">00:00</dd></div>
           </dl>
@@ -431,7 +439,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
               </div>
             </div>
             <div id="completed" class="complete" hidden>
-              <h3>Exercício concluído</h3><p id="result"></p><p id="comparison"></p>
+              <h3>Exercício concluído</h3><p id="result"></p><p id="score-result"></p><p id="comparison"></p>
               <p id="timed-result" hidden></p>
               <p id="challenge-result" hidden></p>
               <div class="challenge-actions" id="challenge-result-actions" hidden>
@@ -664,6 +672,11 @@ input[type=range]{display:block;width:100%;margin:6px 0}
         <div class="card-head"><h2>Precisão</h2><p id="accuracy-average"></p></div>
         <div id="accuracy-chart"></div>
       </section>
+      <section class="card wide" aria-labelledby="score-title">
+        <div class="card-head"><h2 id="score-title">Pontuação nos textos</h2><p id="score-best"></p></div>
+        <div id="score-chart"></div>
+        <p class="chart-label">PPM × (precisão ÷ 100)², arredondado para o inteiro mais próximo.</p>
+      </section>
       <section class="card wide" aria-labelledby="timed-summary-title">
         <div class="card-head"><h2 id="timed-summary-title">Teste de 60 segundos</h2><p>Mesmo texto e duração</p></div>
         <div id="timed-summary"></div>
@@ -692,7 +705,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
           <input id="backup-file" type="file" accept=".json,application/json" hidden>
         </div>
       </div>
-      <div class="table-wrap"><table><thead><tr><th>Data</th><th>Exercício</th><th>Palavras</th><th>PPM</th><th>Precisão</th><th>Erros</th><th>Tempo</th></tr></thead><tbody id="history"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>Data</th><th>Exercício</th><th>Palavras</th><th>PPM</th><th>Precisão</th><th>Pontuação</th><th>Erros</th><th>Tempo</th></tr></thead><tbody id="history"></tbody></table></div>
       <p id="history-note" class="chart-label"></p>
     </section>
   </section>
@@ -3118,17 +3131,32 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     return 100 * good / run.first.size;
   }
 
+  function typingScore(wpm, accuracy) {
+    if (!Number.isFinite(wpm) || !Number.isFinite(accuracy)) return null;
+    return Math.round(wpm * (accuracy / 100) ** 2);
+  }
+
+  function sessionScore(item) {
+    // Backups sem dados de precisão podem chegar com os contadores zerados.
+    const accuracy = item.accuracy === 0 && !item.attempts ? null : item.accuracy;
+    return typingScore(item.wpm, accuracy);
+  }
+
+  const formatScore = score => score === null ? '—' : integer.format(score);
+
   function metrics() {
     if (!run) return;
     const seconds = elapsed();
     const speed = seconds >= 1.5 || run.finished ? Math.round(run.position * 12 / Math.max(1, seconds)) : null;
     const accuracy = run.attempts ? run.correct * 100 / run.attempts : null;
+    const score = typingScore(speed, accuracy);
     const first = firstAccuracy();
     const windowSize = Math.min(seconds, 30);
     const recentHits = run.hits.filter(hit => hit > seconds - windowSize).length;
     const pace = windowSize >= 5 ? Math.round(recentHits * 12 / windowSize) : null;
     $('wpm').textContent = speed === null ? '—' : integer.format(speed);
     $('accuracy').textContent = accuracy === null ? '—' : pt.format(accuracy);
+    $('score').textContent = formatScore(score);
     $('errors').textContent = integer.format(run.errors);
     const timed = active.mode === 'timed';
     const remaining = Math.ceil(timedDuration - seconds);
@@ -3144,7 +3172,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     $('session-keys').textContent = Object.entries(run.errorCounts)
       .sort((a, b) => b[1] - a[1]).slice(0, 3)
       .map(([key, count]) => (exactCase(active) ? literalName(key) : keyName(key)) + ' ' + count).join(' · ') || '—';
-    return { seconds, speed, accuracy, first };
+    return { seconds, speed, accuracy, score, first };
   }
 
   function inputKey(raw) {
@@ -3369,7 +3397,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     const timed = active.mode === 'timed';
     $('paper').classList.remove('timed-paused');
     $('pause').disabled = true;
-    const { seconds, speed, accuracy, first } = metrics();
+    const { seconds, speed, accuracy, score, first } = metrics();
     updatePosition();
     const session = {
       id: run.id, date: new Date().toISOString(), title: active.title,
@@ -3390,6 +3418,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     showStorage();
     status(saved ? 'Resultado registrado.' : 'Resultado disponível nesta aba. Exporte um backup para guardá-lo.');
     $('result').textContent = integer.format(speed) + ' PPM · ' + pct(accuracy) + ' de precisão · ' + run.errors + ' ' + (run.errors === 1 ? 'erro' : 'erros');
+    $('score-result').textContent = 'Pontuação ' + formatScore(score);
     $('comparison').textContent = previous
       ? new Intl.NumberFormat('pt-BR', { signDisplay: 'exceptZero' }).format(speed - previous.wpm) +
         (timed ? ' PPM em relação ao seu último teste de 60 segundos. Precisão anterior: ' + pct(previous.accuracy) + '.' :
@@ -3452,6 +3481,11 @@ input[type=range]{display:block;width:100%;margin:6px 0}
       return;
     }
     const accuracy = prop === 'accuracy';
+    const [label, unit] = {
+      wpm: ['Velocidade', ' PPM'],
+      accuracy: ['Precisão', '%'],
+      score: ['Pontuação', ' pts']
+    }[prop];
     const values = points.map(item => item[prop]);
     const max = accuracy ? 100 : Math.max(20, Math.ceil(Math.max(...values) / 20) * 20);
     const min = accuracy ? Math.max(0, Math.floor((Math.min(...values) - 5) / 10) * 10) : 0;
@@ -3459,7 +3493,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     svg.setAttribute('viewBox', '0 0 510 162');
     svg.setAttribute('class', 'chart');
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', (accuracy ? 'Precisão das sessões recentes: ' : 'Velocidade das sessões recentes: ') + values.map(v => pt.format(v) + (accuracy ? '%' : ' PPM')).join(', '));
+    svg.setAttribute('aria-label', label + ' das sessões recentes: ' + values.map(v => pt.format(v) + unit).join(', '));
     function draw(tag, attrs, content, parent = svg) {
       const node = document.createElementNS(svg.namespaceURI, tag);
       for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
@@ -3481,7 +3515,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     draw('polyline', { class: 'trend', points: values.map((v, i) => x(i) + ',' + y(v)).join(' ') });
     points.forEach((item, i) => {
       const point = draw('circle', { cx: x(i), cy: y(item[prop]), r: 4 });
-      draw('title', {}, dateFormat.format(new Date(item.date)) + ' · ' + pt.format(item[prop]) + (accuracy ? '%' : ' PPM'), point);
+      draw('title', {}, dateFormat.format(new Date(item.date)) + ' · ' + pt.format(item[prop]) + unit, point);
     });
     draw('text', { x: 41, y: 151 }, 'Mais antiga');
     draw('text', { x: 485, y: 151, 'text-anchor': 'end' }, 'Mais recente');
@@ -3602,15 +3636,19 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     $('accuracy-average').textContent = accuracy === null ? '' : 'Geral ' + pct(accuracy);
     chart($('speed-chart'), practice, 'wpm');
     chart($('accuracy-chart'), sessions, 'accuracy');
+    const scores = practice.map(item => ({date: item.date, score: sessionScore(item)})).filter(item => item.score !== null);
+    const bestScore = scores.reduce((max, item) => Math.max(max, item.score), 0);
+    $('score-best').textContent = scores.length ? 'Melhor ' + formatScore(bestScore) + ' pts' : '';
+    chart($('score-chart'), scores, 'score');
     renderBenchmarks(sessions);
     renderKeyStats(sessions, allTime);
     renderFrequency(data.state.sessions);
     const rows = sessions.slice(-50).reverse().map(item => [
       dateFormat.format(new Date(item.date)), item.mode === 'timed' ? item.title + ' · ' + benchmarkName(item.benchmark) :
         (item.stage === 'custom' ? item.title + ' · ' + [...item.target].map(keyName).join(' + ') : item.title) + rulesLabel(item.rules), integer.format(item.words),
-      Number.isFinite(item.wpm) ? integer.format(item.wpm) : '—', pct(item.accuracy), integer.format(item.errors), formatSeconds(item.time)
+      Number.isFinite(item.wpm) ? integer.format(item.wpm) : '—', pct(item.accuracy), formatScore(sessionScore(item)), integer.format(item.errors), formatSeconds(item.time)
     ]);
-    tableRows($('history'), rows, 'Nenhum exercício concluído neste período.', 7);
+    tableRows($('history'), rows, 'Nenhum exercício concluído neste período.', 8);
     const notes = [];
     if (sessions.length > 50) notes.push('Exibindo as 50 sessões mais recentes.');
     if (older) notes.push(integer.format(older) + ' conclusões de versões antigas entram no total sem registros individuais.');
@@ -3634,11 +3672,14 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     }
     const last = results.at(-1);
     const best = results.reduce((top, item) => item.wpm > top.wpm ? item : top, results[0]);
+    const scores = results.map(sessionScore).filter(score => score !== null);
+    const bestScore = scores.reduce((max, score) => Math.max(max, score), 0);
     const summary = document.createElement('div');
     summary.className = 'benchmark-cards';
     for (const [label, value] of [
       ['Último teste', integer.format(last.wpm) + ' PPM · ' + pct(last.accuracy)],
       ['Melhor velocidade', integer.format(best.wpm) + ' PPM · ' + pct(best.accuracy)],
+      ['Melhor pontuação', scores.length ? formatScore(bestScore) + ' pts' : '—'],
       ['Testes concluídos', integer.format(results.length)]
     ]) {
       const card = document.createElement('div');
@@ -3988,7 +4029,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
   }
 
   function exportCsv() {
-    const labels = ['data', 'exercicio', 'tipo', 'modo', 'foco', 'extensao', 'palavras', 'caracteres', 'ppm', 'precisao_pct', 'erros', 'retrocessos', 'primeira_tentativa_pct', 'acertos', 'tentativas', 'segundos', 'maior_sequencia', 'etapa', 'texto_de_referencia', 'duracao_prevista', 'regras'];
+    const labels = ['data', 'exercicio', 'tipo', 'modo', 'foco', 'extensao', 'palavras', 'caracteres', 'ppm', 'precisao_pct', 'erros', 'retrocessos', 'primeira_tentativa_pct', 'acertos', 'tentativas', 'segundos', 'maior_sequencia', 'etapa', 'texto_de_referencia', 'duracao_prevista', 'regras', 'pontuacao'];
     const fields = ['date', 'title', 'kind', 'mode', 'target', 'length', 'words', 'chars', 'wpm', 'accuracy', 'errors', 'backspaces', 'firstTry', 'correct', 'attempts', 'time', 'streak', 'stage', 'benchmark', 'duration', 'rules'];
     const quote = value => {
       if (typeof value === 'number') return String(value).replace('.', ',');
@@ -3996,7 +4037,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
       const protectedText = /^[\s]*[=+@-]/u.test(text) || /^[\t\r\n]/u.test(text) ? "'" + text : text;
       return '"' + protectedText.replaceAll('"', '""') + '"';
     };
-    const rows = selectedSessions().map(item => fields.map(field => quote(item[field])).join(';'));
+    const rows = selectedSessions().map(item => [...fields.map(field => quote(item[field])), quote(sessionScore(item))].join(';'));
     download('linha-viva-historico.csv', '\ufeff' + [labels.join(';'), ...rows].join('\r\n'), 'text/csv;charset=utf-8');
   }
 

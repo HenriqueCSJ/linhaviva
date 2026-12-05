@@ -9,7 +9,11 @@ Estúdio de digitação em português brasileiro para teclado ABNT2. Pratique co
 1. Na aba **Treinar**, escolha o tipo de exercício, a extensão e as teclas que quer praticar. Em **Exigir**, ajuste maiúsculas, acentos, pontuação e espaços.
 2. Para trabalhar maiúsculas e pontuação no mesmo texto, abra **Escrita completa**. Marque **Incluir números nos exercícios** para digitar também datas, horários, valores e quantidades.
 3. Em **Desafios**, pratique teclas específicas, percursos dos dedos ou faça o **Teste de 60 segundos**. Em **Suas fragilidades**, o app usa o histórico para indicar prioridades e propor um treino com reteste.
-4. Em **Evolução**, acompanhe palavras por minuto, precisão, frequência e erros por tecla. Use o mapa de teclas para escolher o que praticar.
+4. Em **Evolução**, acompanhe palavras por minuto, precisão, pontuação, frequência e erros por tecla. Use o mapa de teclas para escolher o que praticar.
+
+## Pontuação
+
+A pontuação é **PPM × (precisão ÷ 100)²**, arredondada para o inteiro mais próximo. Por exemplo, 60 PPM com 100% de precisão rendem 60 pontos. Com 90% de precisão, os mesmos 60 PPM rendem 49 pontos. A pontuação aparece durante o treino, no resultado, no histórico e no CSV. O teste de 60 segundos tem seu próprio recorde de pontuação para cada texto.
 
 ## Progresso e uso offline
 
