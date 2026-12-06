@@ -164,6 +164,8 @@ dl.metrics{margin:0}
 .complete p{font-size:13.5px;color:var(--muted)}
 .complete .completion-score{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;color:var(--ink);font-weight:650}
 .completion-score strong{color:var(--teal);font:700 clamp(30px,6vw,42px)/1.1 var(--ui);font-variant-numeric:tabular-nums}
+.completion-score .score-scale{color:var(--muted)}
+.complete .completion-feedback{color:var(--teal);font-weight:650}
 .complete #result{font-size:16px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 #cancel-auto{justify-self:start;padding:4px 0;text-decoration:underline;color:var(--ink)}
 .next-key-tip{margin:12px 0 0;color:var(--chassis-ink);font-size:13.5px}
@@ -424,9 +426,10 @@ input[type=range]{display:block;width:100%;margin:6px 0}
               <div class="paper" id="paper"><div id="typing-text" class="typing-text"></div></div>
               <textarea class="capture" id="capture" rows="1" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Área de digitação" aria-describedby="typing-text status"></textarea>
             </div>
-            <section id="completed" class="complete" tabindex="-1" aria-labelledby="completed-title" aria-describedby="score-result result" hidden>
+            <section id="completed" class="complete" tabindex="-1" aria-labelledby="completed-title" aria-describedby="score-result score-feedback result comparison" hidden>
               <h3 id="completed-title">Exercício concluído</h3>
-              <p id="score-result" class="completion-score"><span>Pontuação</span> <strong id="score-value"></strong></p>
+              <p id="score-result" class="completion-score"><span>Pontuação</span> <strong id="score-value"></strong> <span class="score-scale">/ 100</span></p>
+              <p id="score-feedback" class="completion-feedback" hidden></p>
               <p id="result"></p><p id="comparison"></p>
               <p id="timed-result" hidden></p>
               <p id="challenge-result" hidden></p>
@@ -671,7 +674,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
       <section class="card wide" aria-labelledby="score-title">
         <div class="card-head"><h2 id="score-title">Pontuação nos textos</h2><p id="score-best"></p></div>
         <div id="score-chart"></div>
-        <p class="chart-label">PPM × (precisão ÷ 100)², arredondado para o inteiro mais próximo.</p>
+        <p class="chart-label">Até 80 pontos pela precisão e até 20 pelo ritmo. O bônus de ritmo considera a precisão e cresce até 40 PPM.</p>
       </section>
       <section class="card wide" aria-labelledby="timed-summary-title">
         <div class="card-head"><h2 id="timed-summary-title">Teste de 60 segundos</h2><p>Mesmo texto e duração</p></div>
@@ -3135,7 +3138,9 @@ input[type=range]{display:block;width:100%;margin:6px 0}
 
   function typingScore(wpm, accuracy) {
     if (!Number.isFinite(wpm) || !Number.isFinite(accuracy)) return null;
-    return Math.round(wpm * (accuracy / 100) ** 2);
+    if (wpm <= 0) return 0;
+    const pace = Math.min(wpm / 40, 1);
+    return Math.round(accuracy * (0.8 + 0.2 * pace));
   }
 
   function sessionScore(item) {
@@ -3145,6 +3150,27 @@ input[type=range]{display:block;width:100%;margin:6px 0}
   }
 
   const formatScore = score => score === null ? '—' : integer.format(score);
+
+  function scoreProgress(score, speed, sessions) {
+    if (!score) return '';
+    let best = null;
+    let last = null;
+    let fastest = 0;
+    for (const item of sessions) {
+      const previous = sessionScore(item);
+      if (previous === null) continue;
+      last = previous;
+      best = best === null ? previous : Math.max(best, previous);
+      fastest = Math.max(fastest, item.wpm);
+    }
+    if (best === null) return 'Sua primeira marca neste tipo de treino.';
+    if (score > best) return 'Novo recorde pessoal! +' + formatScore(score - best) + ' pontos.';
+    if (score === best) {
+      return speed > fastest ? 'Novo recorde de velocidade, com sua melhor pontuação.' : 'Você igualou seu recorde pessoal.';
+    }
+    if (score > last) return '+' + formatScore(score - last) + ' pontos desde o último treino comparável.';
+    return 'Seu recorde neste tipo de treino é ' + formatScore(best) + '/100.';
+  }
 
   function metrics() {
     if (!run) return;
@@ -3409,22 +3435,25 @@ input[type=range]{display:block;width:100%;margin:6px 0}
       keys: run.keyStats, confusions: run.confusions, stage: active.stage, rules: rulesCode(active) || undefined, pairs: run.pairs,
       ...(timed ? { benchmark: benchmark.id, duration: timedDuration } : {})
     };
-    const comparable = timed ? benchmarkSessions() : data.state.sessions;
-    const previous = comparable.findLast(item => item.mode === session.mode &&
+    const mixedWriting = session.mode === 'orthography' && session.target === 'mixed';
+    const withNumbers = mixedWriting && hasDigits(active.text);
+    const comparable = (timed ? benchmarkSessions() : data.state.sessions).filter(item => item.mode === session.mode &&
       item.target === session.target && item.length === session.length && (item.stage || '') === (session.stage || '') &&
-      (item.rules || '') === (session.rules || ''));
+      (item.rules || '') === (session.rules || '') &&
+      (!mixedWriting || Object.keys(item.keys).some(hasDigits) === withNumbers));
+    const score = typingScore(speed, accuracy);
+    const progress = scoreProgress(score, speed, comparable);
     const saved = data.addSession(session);
     if (!timed) data.clearDraft();
     showStorage();
     status(saved ? 'Resultado registrado.' : 'Resultado disponível nesta aba. Exporte um backup para guardá-lo.');
-    $('result').textContent = integer.format(speed) + ' PPM · ' + pct(accuracy) + ' de precisão · ' + run.errors + ' ' + (run.errors === 1 ? 'erro' : 'erros');
-    $('score-value').textContent = formatScore(typingScore(speed, accuracy));
-    $('comparison').textContent = previous
-      ? new Intl.NumberFormat('pt-BR', { signDisplay: 'exceptZero' }).format(speed - previous.wpm) +
-        (timed ? ' PPM em relação ao seu último teste de 60 segundos. Precisão anterior: ' + pct(previous.accuracy) + '.' :
-          ' PPM em relação ao último treino do mesmo tipo, extensão e foco.')
-      : '';
-    $('comparison').hidden = !previous;
+    $('result').textContent = pct(accuracy) + ' de precisão · ' + integer.format(speed) + ' PPM · ' + run.errors + ' ' + (run.errors === 1 ? 'erro' : 'erros');
+    $('score-value').textContent = formatScore(score);
+    const feedback = score > 0 && accuracy >= 95 ? (accuracy === 100 ? 'Precisão perfeita' : 'Excelente precisão') : '';
+    $('score-feedback').textContent = feedback;
+    $('score-feedback').hidden = !feedback;
+    $('comparison').textContent = progress;
+    $('comparison').hidden = !progress;
     $('completed').hidden = false;
     $('practice-errors').hidden = !mistakeKeys().length;
     $('timed-result').textContent = timed ? '60 segundos ativos · ' + integer.format(run.position) + ' caracteres corretos no texto.' : '';
@@ -3489,7 +3518,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
       score: ['Pontuação', ' pts']
     }[prop];
     const values = points.map(item => item[prop]);
-    const max = accuracy ? 100 : Math.max(20, Math.ceil(Math.max(...values) / 20) * 20);
+    const max = prop === 'wpm' ? Math.max(20, Math.ceil(Math.max(...values) / 20) * 20) : 100;
     const min = accuracy ? Math.max(0, Math.floor((Math.min(...values) - 5) / 10) * 10) : 0;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 510 162');
