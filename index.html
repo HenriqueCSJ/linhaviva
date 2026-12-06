@@ -116,18 +116,11 @@ select:hover,input[type=number]:hover,input[type=text]:hover{border-color:var(--
 
 /* Mostradores */
 .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--chassis-2)}
-.training-metrics{grid-template-columns:repeat(5,minmax(0,1fr))}
 .metric{min-width:0;padding:14px 20px 13px}
 .metric+.metric{border-left:1px solid var(--chassis-2)}
 .metric dt{font-size:12.5px;color:var(--chassis-ink);font-weight:600}
 .metric dd{margin:2px 0 0;font:650 30px/1.15 var(--ui);font-stretch:112%;letter-spacing:-.01em;font-variant-numeric:tabular-nums lining-nums}
 .metric dd small{margin-left:4px;font:600 12px/1.2 var(--ui);font-stretch:100%;letter-spacing:0;color:var(--chassis-ink)}
-@media(max-width:480px){
-  .training-metrics{grid-template-columns:repeat(6,minmax(0,1fr))}
-  .training-metrics .metric{grid-column:span 2}
-  .training-metrics .metric:nth-child(n+4){grid-column:span 3;border-top:1px solid var(--chassis-2)}
-  .training-metrics .metric:nth-child(4){border-left:0}
-}
 dl.metrics{margin:0}
 
 /* Exercício */
@@ -401,10 +394,9 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     <div class="training-grid">
       <div class="stack">
         <section class="card machine" aria-labelledby="exercise-title">
-          <dl class="metrics training-metrics">
+          <dl class="metrics">
             <div class="metric"><dt title="Cada cinco caracteres digitados contam como uma palavra na medida de velocidade.">Velocidade</dt><dd><span id="wpm">—</span><small>PPM</small></dd></div>
             <div class="metric"><dt>Precisão</dt><dd><span id="accuracy">—</span><small>%</small></dd></div>
-            <div class="metric"><dt title="PPM × (precisão ÷ 100)², arredondado para o inteiro mais próximo.">Pontuação</dt><dd id="score">—</dd></div>
             <div class="metric"><dt>Erros</dt><dd id="errors">0</dd></div>
             <div class="metric"><dt>Tempo</dt><dd id="timer">00:00</dd></div>
           </dl>
@@ -3149,14 +3141,12 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     const seconds = elapsed();
     const speed = seconds >= 1.5 || run.finished ? Math.round(run.position * 12 / Math.max(1, seconds)) : null;
     const accuracy = run.attempts ? run.correct * 100 / run.attempts : null;
-    const score = typingScore(speed, accuracy);
     const first = firstAccuracy();
     const windowSize = Math.min(seconds, 30);
     const recentHits = run.hits.filter(hit => hit > seconds - windowSize).length;
     const pace = windowSize >= 5 ? Math.round(recentHits * 12 / windowSize) : null;
     $('wpm').textContent = speed === null ? '—' : integer.format(speed);
     $('accuracy').textContent = accuracy === null ? '—' : pt.format(accuracy);
-    $('score').textContent = formatScore(score);
     $('errors').textContent = integer.format(run.errors);
     const timed = active.mode === 'timed';
     const remaining = Math.ceil(timedDuration - seconds);
@@ -3172,7 +3162,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     $('session-keys').textContent = Object.entries(run.errorCounts)
       .sort((a, b) => b[1] - a[1]).slice(0, 3)
       .map(([key, count]) => (exactCase(active) ? literalName(key) : keyName(key)) + ' ' + count).join(' · ') || '—';
-    return { seconds, speed, accuracy, score, first };
+    return { seconds, speed, accuracy, first };
   }
 
   function inputKey(raw) {
@@ -3397,7 +3387,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     const timed = active.mode === 'timed';
     $('paper').classList.remove('timed-paused');
     $('pause').disabled = true;
-    const { seconds, speed, accuracy, score, first } = metrics();
+    const { seconds, speed, accuracy, first } = metrics();
     updatePosition();
     const session = {
       id: run.id, date: new Date().toISOString(), title: active.title,
@@ -3418,7 +3408,7 @@ input[type=range]{display:block;width:100%;margin:6px 0}
     showStorage();
     status(saved ? 'Resultado registrado.' : 'Resultado disponível nesta aba. Exporte um backup para guardá-lo.');
     $('result').textContent = integer.format(speed) + ' PPM · ' + pct(accuracy) + ' de precisão · ' + run.errors + ' ' + (run.errors === 1 ? 'erro' : 'erros');
-    $('score-result').textContent = 'Pontuação ' + formatScore(score);
+    $('score-result').textContent = 'Pontuação ' + formatScore(typingScore(speed, accuracy));
     $('comparison').textContent = previous
       ? new Intl.NumberFormat('pt-BR', { signDisplay: 'exceptZero' }).format(speed - previous.wpm) +
         (timed ? ' PPM em relação ao seu último teste de 60 segundos. Precisão anterior: ' + pct(previous.accuracy) + '.' :
