@@ -13,7 +13,7 @@ Estúdio de digitação em português brasileiro para teclado ABNT2. Pratique co
 
 ## Pontuação
 
-A pontuação é **PPM × (precisão ÷ 100)²**, arredondada para o inteiro mais próximo. Por exemplo, 60 PPM com 100% de precisão rendem 60 pontos. Com 90% de precisão, os mesmos 60 PPM rendem 49 pontos. A pontuação aparece no fim da sessão e fica disponível no histórico e no CSV. O teste de 60 segundos tem seu próprio recorde de pontuação para cada texto.
+A pontuação é **PPM × (precisão ÷ 100)²**, arredondada para o inteiro mais próximo. Por exemplo, 60 PPM com 100% de precisão rendem 60 pontos. Com 90% de precisão, os mesmos 60 PPM rendem 49 pontos. A pontuação fica em destaque no cartão **Exercício concluído** e pode ser consultada no histórico e no CSV. O teste de 60 segundos tem seu próprio recorde de pontuação para cada texto.
 
 ## Progresso e uso offline
 
